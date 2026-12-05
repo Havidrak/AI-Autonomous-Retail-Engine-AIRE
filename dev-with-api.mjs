@@ -1,24 +1,105 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { loadEnv } from 'vite'
 
 const root = process.cwd()
-const localPython = join(root, '.venv', ...(process.platform === 'win32' ? ['Scripts', 'python.exe'] : ['bin', 'python']))
-const python = process.env.AIRE_PYTHON || (existsSync(localPython) ? localPython : ['python3', 'python', 'py'].find(command => spawnSync(command, ['--version'], { stdio: 'ignore' }).status === 0))
-if (!python) { console.error('Python not found. Create .venv or set AIRE_PYTHON.'); process.exit(1) }
-const apiOnly = process.argv.includes('--api-only')
-let healthy = false
-try { const response = await fetch('http://127.0.0.1:8000/health', { signal: AbortSignal.timeout(1500) }); healthy = response.ok && (await response.json()).status === 'ok' } catch { /* start API */ }
-const children = []
-let stopping = false
-function stop(code = 0) { if (stopping) return; stopping = true; for (const child of children) child.kill(); process.exitCode = code }
-function start(command, args) {
-  const child = spawn(command, args, { cwd: root, stdio: 'inherit' }); children.push(child)
-  child.on('error', error => { console.error(error.message); stop(1) })
-  child.on('exit', code => stop(code ?? 1))
+const userProfile = process.env.USERPROFILE || process.env.HOME || ''
+
+const pythonCandidates = [
+  process.env.AIRE_PYTHON,
+  join(root, '.venv', 'Scripts', 'python.exe'),
+  userProfile
+    ? join(
+        userProfile,
+        '.cache',
+        'codex-runtimes',
+        'codex-primary-runtime',
+        'dependencies',
+        'python',
+        'python.exe'
+      )
+    : null,
+  'python',
+  'py',
+].filter(Boolean)
+
+function resolvePython() {
+  const localPython = pythonCandidates.find((candidate) => candidate.includes('\\') && existsSync(candidate))
+  return localPython || pythonCandidates.find((candidate) => !candidate.includes('\\')) || 'python'
 }
-if (!healthy) start(python, ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', '8000'])
-else console.log('Reusing local API on port 8000.')
-if (!apiOnly) start(process.execPath, [join(root, 'node_modules', 'vite', 'bin', 'vite.js')])
-process.on('SIGINT', () => stop(0))
-process.on('SIGTERM', () => stop(0))
+
+const python = resolvePython()
+
+async function isApiHealthy() {
+  try {
+    const response = await fetch('http://127.0.0.1:8000/health', {
+      signal: AbortSignal.timeout(1500),
+    })
+    if (!response.ok) {
+      return false
+    }
+    const result = await response.json()
+    return result?.status === 'ok'
+  } catch {
+    return false
+  }
+}
+
+const existingApiIsHealthy = await isApiHealthy()
+const api = existingApiIsHealthy
+  ? null
+  : spawn(
+      python,
+      ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', '8000'],
+      {
+        cwd: root,
+        env: { ...process.env, ...loadEnv('development', root, 'VITE_SUPABASE_') },
+        stdio: 'inherit',
+        shell: false,
+      }
+    )
+
+if (existingApiIsHealthy) {
+  console.log('Forecast API is already running at http://127.0.0.1:8000; reusing it.')
+}
+
+const vite = spawn('vite', [], {
+  cwd: root,
+  stdio: 'inherit',
+  shell: true,
+})
+
+function stopAll(exitCode = 0) {
+  if (api && !api.killed) {
+    api.kill()
+  }
+  if (!vite.killed) {
+    vite.kill()
+  }
+  process.exit(exitCode)
+}
+
+if (api) {
+  api.on('error', (error) => {
+    console.error(`Forecast API failed to start: ${error.message}`)
+  })
+
+  api.on('exit', (code) => {
+    if (code && code !== 0) {
+      console.error(`Forecast API stopped with code ${code}.`)
+      stopAll(code)
+    }
+  })
+}
+
+vite.on('error', (error) => {
+  console.error(`Vite failed to start: ${error.message}`)
+  stopAll(1)
+})
+vite.on('exit', (code) => {
+  stopAll(code || 0)
+})
+
+process.on('SIGINT', () => stopAll(0))
+process.on('SIGTERM', () => stopAll(0))

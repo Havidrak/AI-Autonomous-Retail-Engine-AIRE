@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!index.html
+!vite.config.js
+!public/
+!public/**
+!src/
+!src/**
+!backend/
+!backend/__init__.py
+!backend/main.py
+!backend/forecast_model.py
+!backend/evaluation.py
+!backend/customer_analytics.py
+!backend/requirements.txt

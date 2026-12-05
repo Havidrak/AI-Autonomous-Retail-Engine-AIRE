@@ -1,21 +1,22 @@
 {
-  "name": "ai-autonomous-retail-engine",
+  "name": "my-react-site",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev-with-api.mjs",
     "dev:frontend": "vite",
-    "dev:api": "node scripts/dev-with-api.mjs --api-only",
+    "dev:api": "backend\\run_api.bat",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "node --test scripts/test_frontend.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.104.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
@@ -27,8 +28,5 @@
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
     "vite": "^8.0.4"
-  },
-  "engines": {
-    "node": "^20.19.0 || >=22.12.0"
   }
 }

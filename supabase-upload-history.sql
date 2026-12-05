@@ -37,6 +37,7 @@ execute function public.set_upload_history_updated_at();
 alter table public.upload_history enable row level security;
 
 grant select, insert, update, delete on public.upload_history to authenticated;
+revoke all on public.upload_history from anon;
 
 drop policy if exists "AIRE users can read own upload history" on public.upload_history;
 create policy "AIRE users can read own upload history" on public.upload_history for select to authenticated using (auth.uid() = user_id);
@@ -51,7 +52,7 @@ drop policy if exists "AIRE users can delete own upload history" on public.uploa
 create policy "AIRE users can delete own upload history" on public.upload_history for delete to authenticated using (auth.uid() = user_id);
 
 insert into storage.buckets (id, name, public, file_size_limit)
-values ('aire-uploads', 'aire-uploads', false, 524288000)
+values ('aire-uploads', 'aire-uploads', false, 20971520)
 on conflict (id) do update
 set public = excluded.public,
     file_size_limit = excluded.file_size_limit;
